@@ -23,7 +23,7 @@ Get-CimInstance Win32_Battery | ForEach-Object { "battery {0} percent, plugged i
 "screen locked: {0}" -f [bool](Get-Process LogonUI -ErrorAction SilentlyContinue)
 "--- downloads"
 Fetch "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip" "godot"
-Fetch "https://github.com/sidewinderzz/towers/archive/36f15b4a3755fd15ddc69e8c86b772ff7f22c2af.zip" "new"
+Fetch "https://github.com/sidewinderzz/towers/archive/0f2e018618a99906280372dfa5b0b93be980d2fa.zip" "new2"
 Fetch "https://github.com/flyboy-byte/towers/archive/a5492b37fa09bbf228dfe2ff049f13d8374e5690.zip" "old"
 $g = (Get-ChildItem "$d\godot" -Filter *console.exe)[0].FullName
 # Godot keeps its own files where these two point, so nothing is left behind outside this folder
@@ -34,33 +34,25 @@ Set-Content "$d\empty\project.godot" "config_version=5"
 Set-Content "$d\empty\cards.gd" "extends SceneTree`nfunc _initialize() -> void:`n`tquit()"
 $cards = @(& $g --verbose --path "$d\empty" -s "$u/empty/cards.gd" --quit 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match "^\s*#\d+:" })
 "--- graphics cards Godot can use"; $cards
-foreach ($v in "new", "old") {
+foreach ($v in "new2", "old") {
 	$f = (Get-ChildItem "$d\$v" -Directory)[0].FullName + "\fight"
 	Set-Variable "fight_$v" $f
 	& $g --headless --path $f --import 2>&1 | Out-Null
 }
 $card = @()
+function Army($name) { if ($name -match "/") { "$name.json" } else { "res://armies/$name.json" } }
 function Play($name, $fight, $armies, $rest, $script = "speed.gd") {
 	New-Item -ItemType Directory -Force "$d\out\$name" | Out-Null
 	"--- $name"
-	& $g --path $fight --fullscreen @card -s "$u/$script" -- "res://armies/$($armies[0]).json" "res://armies/$($armies[1]).json" --seed=11 "--out=$u/out/$name" @rest 2>&1 | ForEach-Object { "$_" } | Tee-Object "$d\out\$name\log.txt" | Where-Object { $_ -match "SPEED|ERROR|Vulkan|D3D12" }
+	& $g --path $fight --fullscreen @card -s "$u/$script" -- (Army $armies[0]) (Army $armies[1]) --seed=11 "--out=$u/out/$name" @rest 2>&1 | ForEach-Object { "$_" } | Tee-Object "$d\out\$name\log.txt" | Where-Object { $_ -match "SPEED|ERROR|Vulkan|D3D12" }
 }
 $ninety = "wall", "hammer"
 $many = "big_wall", "big_hammer"
-Play "old-90" $fight_old $ninety @("--map=meadow", "--size=medium")
-Play "new-90" $fight_new $ninety @("--map=meadow", "--size=medium")
-Play "old-144" $fight_old $many @("--map=meadow", "--size=large")
-Play "new-144" $fight_new $many @("--map=meadow", "--size=large")
-Play "new-wood" $fight_new $ninety @("--map=wood", "--size=medium", "--rounds=1", "--only=0,2")
-Play "new-keep" $fight_new @("siege_hold", "siege_storm") @("--map=keep", "--rounds=1", "--only=0,2")
-Play "parts-high" $fight_new $many @("--map=meadow", "--size=large", "--quality=high") "parts.gd"
-# the graphics built into the processor, if it has any: the nearest thing here to a laptop without a card of its own
-$small = $cards | Where-Object { $_ -match "- Supported, Integrated" } | Select-Object -First 1
-if ($small -and $cards.Count -gt 1) {
-	$small -match "#(\d+)" | Out-Null
-	$card = @("--gpu-index", $Matches[1])
-	Play "old-90-integrated" $fight_old $ninety @("--map=meadow", "--size=medium", "--rounds=1")
-	Play "new-90-integrated" $fight_new $ninety @("--map=meadow", "--size=medium", "--rounds=1", "--only=0,1")
-	Play "parts-low-integrated" $fight_new $ninety @("--map=meadow", "--size=medium", "--quality=low") "parts.gd"
-}
+# the second time round, after the ground was made lighter: about five minutes
+Play "second-new-90" $fight_new2 $ninety @("--map=meadow", "--size=medium", "--rounds=1")
+Play "second-new-wood" $fight_new2 $ninety @("--map=wood", "--size=medium", "--rounds=1", "--only=0,2")
+Play "second-old-500" $fight_old @("$u/a250", "$u/b250") @("--map=meadow", "--size=large", "--rounds=1")
+Play "second-new-500" $fight_new2 @("$u/a250", "$u/b250") @("--map=meadow", "--size=large", "--rounds=1", "--only=0,2")
+Play "second-parts-high" $fight_new2 $many @("--map=meadow", "--size=large", "--quality=high", "--each=0.35") "parts.gd"
+Play "second-parts-low" $fight_new2 $many @("--map=meadow", "--size=large", "--quality=low", "--each=0.35") "parts.gd"
 "--- done. Pictures and numbers are in $d\out"

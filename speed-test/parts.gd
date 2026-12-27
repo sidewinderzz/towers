@@ -40,10 +40,21 @@ func card() -> float:
 func without(what: String, change: Callable) -> void:
 	change.call()
 	var ms: float = await card()
-	say("  %-34s %5.1f ms, saves %4.1f" % [what, ms, base - ms])
+	if _hidden:
+		_show(_hidden, true)
 	world._sun.shadow_enabled = true
 	world._refine()
 	game.lod.crowd.refine()
+	base = (base + await card()) * 0.5          # the card warms up and slows down: measured again after every part
+	say("  %-34s %5.1f ms, saves %4.1f" % [what, ms, base - ms])
+
+var _hidden := []
+
+func _show(nodes: Array, on: bool) -> void:
+	_hidden = [] if on else nodes
+	for n in nodes:
+		if is_instance_valid(n):
+			n.visible = on
 
 func all_of(n: Node, found: Array) -> Array:
 	if n is GeometryInstance3D and n.visible:
@@ -92,6 +103,8 @@ func _run() -> void:
 	await without("no shadows", func() -> void: sun.shadow_enabled = false)
 	await without("no soft dark corners (SSAO)", func() -> void: air.ssao_enabled = false)
 	await without("no glow", func() -> void: air.glow_enabled = false)
+	await without("grounds seen aslant 4 times over", func() -> void: root.anisotropic_filtering_level = Viewport.ANISOTROPY_4X)
+	await without("grounds seen aslant 2 times over", func() -> void: root.anisotropic_filtering_level = Viewport.ANISOTROPY_2X)
 	await without("FSR 2 from 0.77 of the points", func() -> void:
 		root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
 		root.scaling_3d_scale = 0.77)
@@ -113,13 +126,7 @@ func _run() -> void:
 			kinds[s] = []
 		kinds[s].append(n)
 	for s: String in kinds:
-		for n in kinds[s]:
-			if is_instance_valid(n):
-				n.visible = false
-		await without("no %s (%d nodes)" % [s, kinds[s].size()], func() -> void: pass)
-		for n in kinds[s]:
-			if is_instance_valid(n):
-				n.visible = true
+		await without("no %s (%d nodes)" % [s, kinds[s].size()], _show.bind(kinds[s], false))
 	var again: float = await card()
 	say("everything again: %.1f ms" % again)
 	quit()
